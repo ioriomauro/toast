@@ -1,0 +1,79 @@
+services:
+  nginx:
+    container_name: nginx
+    depends_on:
+      - downloads
+      - qbittorrent
+    hostname: nginx
+    image: nginx:stable-alpine
+    ports:
+      - "80:8080"
+    restart: unless-stopped
+    volumes:
+        - ./nginx/conf/default.conf:/etc/nginx/conf.d/default.conf
+        - ./nginx/html/index.html:/usr/share/nginx/html/index.html
+
+  nordvpn:
+    build: nordvpn
+    cap_add:
+      - NET_ADMIN
+    container_name: nordvpn-client
+    env_file: ./config/env
+    hostname: nordvpn
+    restart: unless-stopped
+    sysctls:
+      - net.ipv6.conf.all.disable_ipv6=0
+    tty: true
+
+  qbittorrent:
+    container_name: qbittorrent
+    environment:
+      - PGID=1000
+      - PUID=1000
+      - TORRENTING_PORT=6881
+      - TZ=Etc/UTC
+      - WEBUI_PORT=8080
+    hostname: qbittorrent
+    image: lscr.io/linuxserver/qbittorrent:5.1.2
+    ports:
+      - 6881:6881
+      - 6881:6881/udp
+    restart: unless-stopped
+    volumes:
+      - qbittorrent-appdata:/config
+      - qbittorrent-downloads:/downloads
+
+  downloads:
+    container_name: downloads
+    entrypoint: python3 -m http.server 8000
+    hostname: downloads
+    image: python:3-alpine
+    volumes_from:
+      - qbittorrent:ro
+    working_dir: "/downloads"
+
+  clamav:
+    container_name: clamav
+    hostname: clamav
+    image: clamav/clamav:latest_base
+    platform: linux/amd64
+    ports:
+      - "3310:3310"
+    volumes:
+      - clamav-data:/var/lib/clamav
+    volumes_from:
+      - qbittorrent:ro
+
+  spare:
+    image: alpine:latest
+    container_name: spare
+    hostname: spare
+    profiles:
+      - debug
+    tty: true
+
+
+volumes:
+  clamav-data:
+  qbittorrent-appdata:
+  qbittorrent-downloads:
